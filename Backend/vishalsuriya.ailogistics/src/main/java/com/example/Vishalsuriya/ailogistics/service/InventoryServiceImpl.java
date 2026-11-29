@@ -19,13 +19,17 @@ public class InventoryServiceImpl implements InventoryService {
     private final InventoryRepository inventoryRepo;
     private final ProductRepository productRepo;
     private final WarehouseRepository warehouseRepo;
+    private final ProductService productService;
+    private final WarehouseService warehouseService;
 
     public InventoryServiceImpl(final InventoryRepository inventoryRepository,
                                 final ProductRepository productRepo,
-                                final WarehouseRepository warehouseRepo) {
+                                final WarehouseRepository warehouseRepo, final ProductService productService, final WarehouseService warehouseService) {
         this.inventoryRepo = inventoryRepository;
         this.productRepo = productRepo;
         this.warehouseRepo = warehouseRepo;
+        this.productService = productService;
+        this.warehouseService = warehouseService;
     }
 
     @Override
@@ -117,6 +121,7 @@ public class InventoryServiceImpl implements InventoryService {
         return inventoryRepo.findByQuantityOnHandLessThanEqual(threshold);
     }
 
+
     private void validateForCreate(final Long productId, final Long warehouseId) {
         final boolean exists = existsByProductIdAndWarehouseId(productId, warehouseId);
         if (exists) {
@@ -146,5 +151,36 @@ public class InventoryServiceImpl implements InventoryService {
     private Inventory findInventory(final Long inventoryId) {
         return inventoryRepo.findById(inventoryId)
                 .orElseThrow(() -> new EntityNotFoundException("Inventory not found with ID: " + inventoryId));
+    }
+
+    @Override
+    @Transactional
+    public void receiveStock(final Long productId, final Long warehouseId, final Integer receivedQuantity,
+                             final Integer damagedQuantity) {
+        if (receivedQuantity == null || receivedQuantity <= 0) {
+            throw new IllegalArgumentException("Received quantity should be greater than zero.");
+        }
+        if (damagedQuantity == null || damagedQuantity < 0) {
+            throw new IllegalArgumentException("Damaged quantity cannot be negative or null.");
+        }
+        if (damagedQuantity > receivedQuantity) {
+            throw new IllegalArgumentException("Damaged quantity cannot exceed received quantity.");
+        }
+        final Inventory inventory = inventoryRepo.findByProductIdAndWarehouseId(productId, warehouseId)
+                .orElseGet(() -> {
+                    final Inventory newInventory = new Inventory();
+                    final Product product = productService.getProductEntityById(productId);
+                    final Warehouse warehouse = warehouseService.getWarehouseEntityById(warehouseId);
+                    newInventory.setProduct(product);
+                    newInventory.setWarehouse(warehouse);
+                    newInventory.setMinimumThreshold(1);
+                    return newInventory;
+                });
+
+        final int updatedQuantityOnHand = Math.addExact(inventory.getQuantityOnHand(), receivedQuantity);
+        final int updatedDamagedStock = Math.addExact(inventory.getDamagedStock(), damagedQuantity);
+        inventory.setQuantityOnHand(updatedQuantityOnHand);
+        inventory.setDamagedStock(updatedDamagedStock);
+        inventoryRepo.save(inventory);
     }
 }

@@ -13,6 +13,7 @@ import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -71,65 +72,61 @@ public class PurchaseReceiptLineServiceImpl implements PurchaseReceiptLineServic
     @Override
     @Transactional
     public void addPurchaseReceiptLine(final PurchaseReceiptLine purchaseReceiptLine) {
-        validateForCreate(purchaseReceiptLine);
+        validateCreateReferences(purchaseReceiptLine);
         final Long prHeaderId = purchaseReceiptLine.getPurchaseReceiptHeader().getId();
         final Long poLineId = purchaseReceiptLine.getPurchaseOrderLine().getId();
         final PurchaseReceiptHeader prHeader = purchaseReceiptHeaderRepo.findById(prHeaderId)
                 .orElseThrow(() -> new EntityNotFoundException("Purchase Receipt Header not found with ID: " + prHeaderId));
         final PurchaseOrderLine poLine = purchaseOrderLineRepo.findById(poLineId)
                 .orElseThrow(() -> new EntityNotFoundException("Purchase Order Line not found with ID: " + poLineId));
-        if (prHeader.getStatus() != PurchaseReceiptStatus.DRAFT) {
-            throw new IllegalArgumentException("Receipt lines can be added only to a DRAFT Purchase Receipt.");
-        }
-        if (purchaseReceiptLineRepo.existsByPurchaseReceiptHeaderIdAndPurchaseOrderLineId(prHeaderId, poLineId)) {
-            throw new EntityExistsException("Purchase Receipt Line already exists for PR Header ID: " + prHeaderId
-                    + " and PO Line ID: " + poLineId);
-        }
-        if (!poLine.getPurchaseOrderHeader().getId().equals(prHeader.getPurchaseOrderHeader().getId())) {
-            throw new IllegalArgumentException("Selected Purchase Order Line does not belong to the Purchase Order.");
-        }
-        if (poLine.getProduct() == null) {
-            throw new IllegalArgumentException("Product is not assigned to the Purchase Order Line.");
-        }
-        if (purchaseReceiptLine.getProduct() == null || purchaseReceiptLine.getProduct().getId() == null) {
-            throw new IllegalArgumentException("Product reference is required.");
-        }
-
-        if (!poLine.getProduct().getId().equals(purchaseReceiptLine.getProduct().getId())) {
-            throw new IllegalArgumentException("Selected Product does not match the Product on the Purchase Order Line.");
-        }
+        validateForCreate(purchaseReceiptLine, prHeader, poLine);
+        purchaseReceiptLine.validateReceipt();
         validateQuantity(purchaseReceiptLine.getQuantityReceived(), poLine);
         purchaseReceiptLine.setPurchaseReceiptHeader(prHeader);
         purchaseReceiptLine.setPurchaseOrderLine(poLine);
         purchaseReceiptLine.setProduct(poLine.getProduct());
+        purchaseReceiptLine.calculateAcceptedQuantity();
         purchaseReceiptLineRepo.save(purchaseReceiptLine);
     }
 
     @Override
     @Transactional
     public void updatePurchaseReceiptLine(final Long id, final PurchaseReceiptLine purchaseReceiptLine) {
+        if (purchaseReceiptLine == null) {
+            throw new IllegalArgumentException("Purchase Receipt Line cannot be null.");
+        }
         final PurchaseReceiptLine existingLine = getPurchaseReceiptLineById(id);
-        final Integer newQuantity = purchaseReceiptLine.getQuantityReceived();
+        final Integer newQuantityReceived = purchaseReceiptLine.getQuantityReceived();
+        final Integer newDamagedQuantity = purchaseReceiptLine.getQuantityDamaged() != null ?
+                purchaseReceiptLine.getQuantityDamaged() : existingLine.getQuantityDamaged();
+        final BigDecimal newUnitPrice = purchaseReceiptLine.getUnitPrice() != null
+                ? purchaseReceiptLine.getUnitPrice() : existingLine.getUnitPrice();
         final PurchaseReceiptHeader prHeader = purchaseReceiptHeaderRepo.findById(existingLine.getPurchaseReceiptHeader().getId()).
                 orElseThrow(() -> new EntityNotFoundException("PR header does not exists with ID." + existingLine.getPurchaseReceiptHeader().getId()));
         if (prHeader.getStatus() != PurchaseReceiptStatus.DRAFT) {
             throw new IllegalArgumentException("Receipt lines can be updated only for a DRAFT Purchase Receipt.");
         }
-        if (newQuantity == null || newQuantity <= 0) {
+        if (newQuantityReceived == null || newQuantityReceived <= 0) {
             throw new IllegalArgumentException("Received quantity must be greater than zero.");
         }
-        if (newQuantity > existingLine.getPurchaseOrderLine().getRemainingQuantity()) {
-            throw new IllegalArgumentException("Received quantity (" + newQuantity +
-                    ") cannot exceed PO remaining quantity (" +
-                    existingLine.getPurchaseOrderLine().getRemainingQuantity() + ").");
+        if (newDamagedQuantity == null || newDamagedQuantity < 0) {
+            throw new IllegalArgumentException("Damaged quantity cannot be null or negative.");
         }
-        existingLine.setQuantityReceived(newQuantity);
-        if (purchaseReceiptLine.getUnitPrice() != null) {
-            existingLine.setUnitPrice(purchaseReceiptLine.getUnitPrice());
+        if (newDamagedQuantity > newQuantityReceived) {
+            throw new IllegalArgumentException("Damaged quantity cannot exceed received quantity.");
         }
+        if (newUnitPrice == null || newUnitPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Unit price must be greater than zero.");
+        }
+        final PurchaseOrderLine poLine = existingLine.getPurchaseOrderLine();
+        validateQuantity(newQuantityReceived, poLine);
+        existingLine.setQuantityReceived(newQuantityReceived);
+        existingLine.setQuantityDamaged(newDamagedQuantity);
+        existingLine.setUnitPrice(newUnitPrice);
         if (purchaseReceiptLine.getRemarks() != null) {
             existingLine.setRemarks(purchaseReceiptLine.getRemarks());
         }
+        existingLine.calculateAcceptedQuantity();
     }
 
     @Override
@@ -152,7 +149,52 @@ public class PurchaseReceiptLineServiceImpl implements PurchaseReceiptLineServic
                 purchaseReceiptHeaderId, purchaseOrderLineId);
     }
 
-    private void validateForCreate(final PurchaseReceiptLine purchaseReceiptLine) {
+    private void validateForCreate(final PurchaseReceiptLine purchaseReceiptLine,
+                                   final PurchaseReceiptHeader prHeader, final PurchaseOrderLine poLine) {
+
+        if (prHeader.getStatus() != PurchaseReceiptStatus.DRAFT) {
+            throw new IllegalArgumentException("Receipt lines can be added only to a DRAFT Purchase Receipt.");
+        }
+        if (purchaseReceiptLineRepo.existsByPurchaseReceiptHeaderIdAndPurchaseOrderLineId(prHeader.getId(), poLine.getId())) {
+            throw new EntityExistsException("Purchase Receipt Line already exists for PR Header ID: " + prHeader.getId()
+                    + " and PO Line ID: " + poLine.getId());
+        }
+        if (prHeader.getPurchaseOrderHeader() == null || prHeader.getPurchaseOrderHeader().getId() == null) {
+            throw new IllegalArgumentException("Purchase Order is not assigned to the Purchase Receipt.");
+        }
+        if (poLine.getPurchaseOrderHeader() == null || poLine.getPurchaseOrderHeader().getId() == null) {
+            throw new IllegalArgumentException("Purchase Order is not assigned to the Purchase Order Line.");
+        }
+        if (!poLine.getPurchaseOrderHeader().getId().equals(prHeader.getPurchaseOrderHeader().getId())) {
+            throw new IllegalArgumentException("Selected Purchase Order Line does not belong to the Purchase Order.");
+        }
+        if (poLine.getProduct() == null || poLine.getProduct().getId() == null) {
+            throw new IllegalArgumentException("Product is not assigned to the Purchase Order Line.");
+        }
+        if (!poLine.getProduct().getId().equals(purchaseReceiptLine.getProduct().getId())) {
+            throw new IllegalArgumentException("Selected Product does not match the Product on the Purchase Order Line.");
+        }
+    }
+
+    private void validateQuantity(final Integer quantityReceived, final PurchaseOrderLine poLine) {
+        if (quantityReceived == null || quantityReceived <= 0) {
+            throw new IllegalArgumentException("Quantity received must be greater than zero.");
+        }
+        if (poLine == null) {
+            throw new IllegalArgumentException("Purchase Order Line is required.");
+        }
+        final Integer remainingQuantity = poLine.getRemainingQuantity();
+        if (remainingQuantity == null || remainingQuantity < 0) {
+            throw new IllegalStateException(
+                    "Purchase Order Line has an invalid remaining quantity.");
+        }
+        if (quantityReceived > remainingQuantity) {
+            throw new IllegalArgumentException(
+                    "Received quantity (" + quantityReceived + ") cannot exceed remaining quantity (" + remainingQuantity + ").");
+        }
+    }
+
+    private void validateCreateReferences(final PurchaseReceiptLine purchaseReceiptLine) {
         if (purchaseReceiptLine == null) {
             throw new IllegalArgumentException("Purchase Receipt Line cannot be null.");
         }
@@ -167,25 +209,6 @@ public class PurchaseReceiptLineServiceImpl implements PurchaseReceiptLineServic
         if (purchaseReceiptLine.getProduct() == null
                 || purchaseReceiptLine.getProduct().getId() == null) {
             throw new IllegalArgumentException("Product reference is required.");
-        }
-        if (purchaseReceiptLine.getQuantityReceived() == null
-                || purchaseReceiptLine.getQuantityReceived() <= 0) {
-            throw new IllegalArgumentException("Quantity received must be greater than zero.");
-        }
-        if (purchaseReceiptLine.getUnitPrice() == null
-                || purchaseReceiptLine.getUnitPrice().signum() <= 0) {
-            throw new IllegalArgumentException("Unit price must be greater than zero.");
-        }
-    }
-
-    private void validateQuantity(final Integer quantityReceived, final PurchaseOrderLine poLine) {
-        if (quantityReceived == null || quantityReceived <= 0) {
-            throw new IllegalArgumentException("Quantity received must be greater than zero.");
-        }
-        final int remainingQuantity = poLine.getRemainingQuantity();
-        if (quantityReceived > remainingQuantity) {
-            throw new IllegalArgumentException(
-                    "Received quantity (" + quantityReceived + ") cannot exceed remaining quantity (" + remainingQuantity + ").");
         }
     }
 }

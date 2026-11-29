@@ -93,19 +93,20 @@ public class PurchaseOrderLine {
     }
 
     public void receiveQuantity(final Integer quantity) {
-
-        if (quantity <= 0) {
+        if (quantity == null || quantity <= 0) {
             throw new IllegalArgumentException(
                     "Received quantity must be greater than zero.");
         }
+        final int updatedReceivedQuantity =
+                Math.addExact(this.quantityReceived, quantity);
 
-        if (this.quantityReceived + quantity > this.quantityOrdered) {
+        if (updatedReceivedQuantity > this.quantityOrdered) {
             throw new IllegalArgumentException(
                     "Received quantity exceeds ordered quantity.");
         }
-
-        this.quantityReceived += quantity;
+        this.quantityReceived = updatedReceivedQuantity;
     }
+    
     @Transient
     public boolean isCompletelyReceived() {
         return quantityOrdered.equals(quantityReceived);

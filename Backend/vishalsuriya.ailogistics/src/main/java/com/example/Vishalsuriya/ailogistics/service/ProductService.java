@@ -2,6 +2,7 @@ package com.example.Vishalsuriya.ailogistics.service;
 
 import com.example.Vishalsuriya.ailogistics.dto.product.ProductRequestDTO;
 import com.example.Vishalsuriya.ailogistics.dto.product.ProductResponseDTO;
+import com.example.Vishalsuriya.ailogistics.model.Product;
 import com.example.Vishalsuriya.ailogistics.model.ProductStatus;
 
 import java.math.BigDecimal;
@@ -46,4 +47,6 @@ public interface ProductService {
     boolean existsByProductCode(String productCode);
 
     boolean existsByBarcode(String barcode);
+
+    Product getProductEntityById(Long productId);
 }

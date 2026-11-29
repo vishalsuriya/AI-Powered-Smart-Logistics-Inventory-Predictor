@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderService {
@@ -16,30 +17,25 @@ public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderSe
     private final VendorRepository vendorRepo;
     private final WarehouseRepository warehouseRepo;
     private final PurchaseOrderLineRepository purchaseOrderLineRepo;
-    private final ProductRepository productRepo;
-    private final InventoryRepository inventoryRepo;
     private final PurchaseOrderHeaderService purchaseOrderHeaderService;
+    private final InventoryService inventoryService;
 
     public PurchaseReceiptHeaderServiceImpl(
             final PurchaseReceiptHeaderRepository purchaseReceiptHeaderRepository,
             final PurchaseOrderHeaderRepository purchaseOrderHeaderRepository,
             final VendorRepository vendorRepository,
-            final WarehouseRepository warehouseRepository, final PurchaseOrderLineRepository purchaseOrderLineRepo, final ProductRepository productRepo, final InventoryRepository inventoryRepo, final PurchaseOrderHeaderService purchaseOrderHeaderService) {
+            final WarehouseRepository warehouseRepository,
+            final PurchaseOrderLineRepository purchaseOrderLineRepo,
+            final PurchaseOrderHeaderService purchaseOrderHeaderService,
+            final InventoryService inventoryService) {
+
         this.purchaseReceiptHeaderRepo = purchaseReceiptHeaderRepository;
         this.purchaseOrderHeaderRepo = purchaseOrderHeaderRepository;
         this.vendorRepo = vendorRepository;
         this.warehouseRepo = warehouseRepository;
         this.purchaseOrderLineRepo = purchaseOrderLineRepo;
-        this.productRepo = productRepo;
-        this.inventoryRepo = inventoryRepo;
         this.purchaseOrderHeaderService = purchaseOrderHeaderService;
-    }
-
-    @Override
-    public String generateTrxNumber() {
-        final long nextId = purchaseReceiptHeaderRepo.count() + 1;
-        final int year = java.time.LocalDate.now().getYear();
-        return String.format("PR-%d-%03d", year, nextId);
+        this.inventoryService = inventoryService;
     }
 
     @Override
@@ -106,23 +102,38 @@ public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderSe
                 poHeader.getStatus() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
             throw new IllegalArgumentException("PR can be created only if the PO is in Approved or Partially Received status.");
         }
-        if (poHeader.getVendor() != null && !poHeader.getVendor().getId().equals(vendor.getId())) {
+        if (poHeader.getVendor() == null || poHeader.getVendor().getId() == null) {
+            throw new IllegalStateException("Purchase Order is not associated with a valid Vendor.");
+        }
+        if (!poHeader.getVendor().getId().equals(vendor.getId())) {
             throw new IllegalArgumentException("Selected Vendor does not match the Vendor on the Purchase Order.");
         }
-        if (poHeader.getWarehouse() != null && !poHeader.getWarehouse().getId().equals(warehouse.getId())) {
-            throw new IllegalArgumentException("Selected Warehouse does not match the warehouse on the Purchase Order.");
+
+        if (poHeader.getWarehouse() == null || poHeader.getWarehouse().getId() == null) {
+            throw new IllegalStateException("Purchase Order is not associated with a valid Warehouse.");
+        }
+
+        if (!poHeader.getWarehouse().getId().equals(warehouse.getId())) {
+            throw new IllegalArgumentException("Selected Warehouse does not match the Warehouse on the Purchase Order.");
         }
         purchaseReceiptHeader.setPurchaseOrderHeader(poHeader);
         purchaseReceiptHeader.setVendor(vendor);
         purchaseReceiptHeader.setWarehouse(warehouse);
-        purchaseReceiptHeader.setTrxNumber(generateTrxNumber());
+        purchaseReceiptHeader.setTrxNumber("TEMP-" + UUID.randomUUID());
         purchaseReceiptHeader.setStatus(PurchaseReceiptStatus.DRAFT);
-        purchaseReceiptHeaderRepo.save(purchaseReceiptHeader);
+        final PurchaseReceiptHeader existingPRHeader = purchaseReceiptHeaderRepo.save(purchaseReceiptHeader);
+        final int year = java.time.LocalDate.now().getYear();
+        final String trxNumber = String.format("PR-%d-%03d", year, existingPRHeader.getId());
+        existingPRHeader.setTrxNumber(trxNumber);
+        purchaseReceiptHeaderRepo.save(existingPRHeader);
     }
 
     @Override
     @Transactional
     public void updatePurchaseReceiptHeader(final Long id, final PurchaseReceiptHeader purchaseReceiptHeader) {
+        if (purchaseReceiptHeader == null) {
+            throw new IllegalArgumentException("Purchase receipt header cannot be null.");
+        }
         final PurchaseReceiptHeader existingHeader = purchaseReceiptHeaderRepo.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Purchase receipt header not found with ID: " + id));
         if (existingHeader.getStatus() != PurchaseReceiptStatus.DRAFT) {
@@ -145,15 +156,13 @@ public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderSe
         final PurchaseReceiptHeader existingHeader = purchaseReceiptHeaderRepo.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Cannot delete: Purchase receipt not found with ID: " + id));
         if (existingHeader.getStatus() != PurchaseReceiptStatus.DRAFT) {
-            throw new IllegalArgumentException(
-                    "Only DRAFT Purchase Receipt can be deleted."
-            );
+            throw new IllegalArgumentException("Only DRAFT Purchase Receipt can be deleted.");
         }
 
-        if (!existingHeader.getPurchaseReceiptLines().isEmpty()) {
+        if (existingHeader.getPurchaseReceiptLines() != null &&
+                !existingHeader.getPurchaseReceiptLines().isEmpty()) {
             throw new IllegalArgumentException(
-                    "Purchase Receipt cannot be deleted because it contains receipt lines."
-            );
+                    "Purchase Receipt cannot be deleted because it contains receipt lines.");
         }
         purchaseReceiptHeaderRepo.delete(existingHeader);
     }
@@ -179,28 +188,11 @@ public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderSe
     @Transactional
     @Override
     public void commitPurchaseReceipt(final Long id) {
-        final PurchaseReceiptHeader prheader = purchaseReceiptHeaderRepo.findById(id)
+        final PurchaseReceiptHeader prHeader = purchaseReceiptHeaderRepo.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Purchase Receipt not found with ID: " + id));
-        if (prheader.getCommitted() == 1) {
-            throw new IllegalStateException("Purchase Receipt '" + prheader.getTrxNumber() + "' is already committed.");
-        }
-
-        if (prheader.getStatus() != PurchaseReceiptStatus.DRAFT) {
-            throw new IllegalStateException(
-                    "Purchase Receipt '" + prheader.getTrxNumber()
-                            + "' cannot be committed because its status is "
-                            + prheader.getStatus() + ". Only DRAFT Purchase Receipts can be committed.");
-        }
-        if (prheader.getPurchaseReceiptLines() == null
-                || prheader.getPurchaseReceiptLines().isEmpty()) {
-            throw new IllegalStateException("Purchase Receipt '" + prheader.getTrxNumber()
-                    + "' cannot be committed because it contains no receipt lines.");
-        }
-        if (prheader.getPurchaseOrderHeader() == null || prheader.getPurchaseOrderHeader().getId() == null) {
-            throw new IllegalStateException("Purchase Receipt '" + prheader.getTrxNumber()
-                    + "' is not associated with a Purchase Order.");
-        }
-        final List<PurchaseReceiptLine> prLinesList = prheader.getPurchaseReceiptLines();
+        final PurchaseOrderHeader poHeader = prHeader.getPurchaseOrderHeader();
+        canCommitPurchaseReceipt(poHeader, prHeader);
+        final List<PurchaseReceiptLine> prLinesList = prHeader.getPurchaseReceiptLines();
         for (final PurchaseReceiptLine prLine : prLinesList) {
             if (prLine.getPurchaseOrderLine() == null || prLine.getPurchaseOrderLine().getId() == null) {
                 throw new IllegalStateException("Purchase Receipt Line ID " + prLine.getId()
@@ -212,12 +204,12 @@ public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderSe
             if (poLine.getPurchaseOrderHeader() == null || poLine.getPurchaseOrderHeader().getId() == null) {
                 throw new IllegalStateException("Purchase Order Line ID " + poLineId + " is not associated with a Purchase Order.");
             }
-            if (!poLine.getPurchaseOrderHeader().getId().equals(prheader.getPurchaseOrderHeader().getId())) {
+            if (!poLine.getPurchaseOrderHeader().getId().equals(prHeader.getPurchaseOrderHeader().getId())) {
                 throw new IllegalArgumentException(
                         "Purchase Receipt Line ID " + prLine.getId()
                                 + " references Purchase Order Line ID " + poLineId
                                 + ", which does not belong to Purchase Order ID "
-                                + prheader.getPurchaseOrderHeader().getId() + ".");
+                                + prHeader.getPurchaseOrderHeader().getId() + ".");
             }
             if (prLine.getProduct() == null || prLine.getProduct().getId() == null) {
                 throw new IllegalStateException("Purchase Receipt Line ID " + prLine.getId() + " does not have a valid Product reference.");
@@ -235,6 +227,7 @@ public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderSe
                                 + "specified in Purchase Order Line ID " + poLineId + ".");
             }
             final Integer newQuantityReceived = prLine.getQuantityReceived();
+            final Integer damagedQuantity = prLine.getQuantityDamaged();
             if (newQuantityReceived == null || newQuantityReceived <= 0) {
                 throw new IllegalArgumentException(
                         "Received quantity must be greater than zero for Purchase Receipt Line ID "
@@ -249,26 +242,57 @@ public class PurchaseReceiptHeaderServiceImpl implements PurchaseReceiptHeaderSe
                                 + " has only " + remainingQuantity
                                 + " units remaining to be received.");
             }
+            if (damagedQuantity == null || damagedQuantity < 0) {
+                throw new IllegalArgumentException(
+                        "Damaged quantity cannot be negative or null for Purchase Receipt Line ID "
+                                + prLine.getId() + ".");
+            }
+
+            if (damagedQuantity > newQuantityReceived) {
+                throw new IllegalArgumentException(
+                        "Damaged quantity cannot exceed received quantity for Purchase Receipt Line ID "
+                                + prLine.getId() + ".");
+            }
+            final Warehouse warehouse = poLine.getPurchaseOrderHeader().getWarehouse();
+            if (warehouse == null || warehouse.getId() == null) {
+                throw new IllegalStateException(
+                        "Purchase Order ID "
+                                + poLine.getPurchaseOrderHeader().getId()
+                                + " is not associated with a valid Warehouse.");
+            }
+            prLine.calculateAcceptedQuantity();
             poLine.receiveQuantity(newQuantityReceived);
-            final Product product = productRepo.findById(prLine.getProduct().getId())
-                    .orElseThrow(() -> new EntityNotFoundException("Product not found with ID: " + prLine.getProduct().getId()));
-            final Warehouse warehouse = warehouseRepo.findById(
-                            poLine.getPurchaseOrderHeader().getWarehouse().getId())
-                    .orElseThrow(() -> new EntityNotFoundException("Warehouse not found with ID: "
-                            + poLine.getPurchaseOrderHeader().getWarehouse().getId()));
-
-            final Inventory inventory = inventoryRepo.findByProductIdAndWarehouseId(product.getId(), warehouse.getId())
-                    .orElseThrow(() -> new EntityNotFoundException("Inventory record not found for Product ID "
-                            + product.getId()
-                            + " and Warehouse ID "
-                            + warehouse.getId()
-                            + ". Create the inventory record before committing this Purchase Receipt."));
-
-            final int existingQuantityOnHand = inventory.getQuantityOnHand();
-            inventory.setQuantityOnHand(existingQuantityOnHand + newQuantityReceived);
-            purchaseOrderHeaderService.updatePurchaseOrderReceivingStatus(poLine.getPurchaseOrderHeader().getId());
+            inventoryService.receiveStock(prLine.getProduct().getId(), warehouse.getId(), newQuantityReceived, damagedQuantity);
         }
-        prheader.setCommitted(1);
-        prheader.setStatus(PurchaseReceiptStatus.COMPLETED);
+        purchaseOrderHeaderService.updatePurchaseOrderReceivingStatus(prHeader.getPurchaseOrderHeader().getId());
+        prHeader.setCommitted(true);
+        prHeader.setStatus(PurchaseReceiptStatus.COMPLETED);
+    }
+
+    private void canCommitPurchaseReceipt(final PurchaseOrderHeader poHeader, final PurchaseReceiptHeader prHeader) {
+        if (prHeader == null) {
+            throw new IllegalArgumentException("Purchase Receipt cannot be null.");
+        }
+        if (poHeader == null || poHeader.getId() == null) {
+            throw new IllegalStateException("Purchase Receipt is not associated with a valid Purchase Order.");
+        }
+        if (poHeader.getStatus() != PurchaseOrderStatus.APPROVED &&
+                poHeader.getStatus() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+            throw new IllegalStateException("Purchase Order must be APPROVED or PARTIALLY_RECEIVED to commit this receipt."
+            );
+        }
+        if (Boolean.TRUE.equals(prHeader.getCommitted())) {
+            throw new IllegalStateException("Purchase Receipt '" + prHeader.getTrxNumber() + "' is already committed.");
+        }
+        if (prHeader.getStatus() != PurchaseReceiptStatus.DRAFT) {
+            throw new IllegalStateException(
+                    "Purchase Receipt '" + prHeader.getTrxNumber()
+                            + "' cannot be committed because its status is "
+                            + prHeader.getStatus() + ". Only DRAFT Purchase Receipts can be committed.");
+        }
+        if (prHeader.getPurchaseReceiptLines() == null || prHeader.getPurchaseReceiptLines().isEmpty()) {
+            throw new IllegalStateException("Purchase Receipt '" + prHeader.getTrxNumber()
+                    + "' cannot be committed because it contains no receipt lines.");
+        }
     }
 }

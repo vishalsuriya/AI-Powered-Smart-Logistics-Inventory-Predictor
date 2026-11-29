@@ -148,10 +148,13 @@ public class PurchaseOrderHeaderServiceImpl implements PurchaseOrderHeaderServic
         }
         boolean hasReceivedQuantity = false;
         boolean fullyReceived = true;
-
         for (final PurchaseOrderLine poLine : pHeader.getPurchaseOrderLines()) {
             final int ordered = poLine.getQuantityOrdered();
-            final int received = poLine.getQuantityReceived() == null ? 0 : poLine.getQuantityReceived();
+            final int received = poLine.getQuantityReceived() == null
+                    ? 0 : poLine.getQuantityReceived();
+            if (received > ordered) {
+                throw new IllegalStateException("Received quantity cannot exceed ordered quantity.");
+            }
             if (received > 0) {
                 hasReceivedQuantity = true;
             }
@@ -159,7 +162,7 @@ public class PurchaseOrderHeaderServiceImpl implements PurchaseOrderHeaderServic
                 fullyReceived = false;
             }
         }
-        if (fullyReceived) {
+        if (hasReceivedQuantity && fullyReceived) {
             pHeader.setStatus(PurchaseOrderStatus.RECEIVED);
         } else if (hasReceivedQuantity) {
             pHeader.setStatus(PurchaseOrderStatus.PARTIALLY_RECEIVED);

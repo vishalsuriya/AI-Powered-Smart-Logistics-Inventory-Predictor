@@ -8,8 +8,6 @@ import java.util.List;
 
 public interface PurchaseReceiptHeaderService {
 
-    public String generateTrxNumber();
-
     public List<PurchaseReceiptHeader> getAllPurchaseReceiptHeaders();
 
     public PurchaseReceiptHeader getPurchaseReceiptHeaderById(Long id);

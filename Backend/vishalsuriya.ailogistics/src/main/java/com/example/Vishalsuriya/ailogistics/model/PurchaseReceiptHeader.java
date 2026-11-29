@@ -66,7 +66,7 @@ public class PurchaseReceiptHeader {
     private List<PurchaseReceiptLine> purchaseReceiptLines = new ArrayList<>();
 
     @Column(nullable = false)
-    private Integer committed = 0;
+    private Boolean committed = false;
 
     @PrePersist
     public void prePersist() {
@@ -81,7 +81,7 @@ public class PurchaseReceiptHeader {
             receivedDate = LocalDate.now();
         }
         if (committed == null) {
-            committed = 0;
+            committed = false;
         }
     }
 

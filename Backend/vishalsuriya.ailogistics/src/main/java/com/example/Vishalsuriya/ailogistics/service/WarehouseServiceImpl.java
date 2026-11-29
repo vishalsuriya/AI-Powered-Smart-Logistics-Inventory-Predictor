@@ -126,6 +126,12 @@ public class WarehouseServiceImpl implements WarehouseService {
         return warehouseRepo.existsByPhoneNumber(phoneNumber);
     }
 
+    @Override
+    public Warehouse getWarehouseEntityById(final Long warehouseId) {
+        return warehouseRepo.findById(warehouseId).
+                orElseThrow(() -> new EntityNotFoundException("Warehouse not found with ID: " + warehouseId));
+    }
+
     private void validateForCreate(final WarehouseRequestDTO warehouseRequestDTO) {
         if (warehouseRepo.existsByEmail(warehouseRequestDTO.getEmail())) {
             throw new IllegalArgumentException("Email already exists.");

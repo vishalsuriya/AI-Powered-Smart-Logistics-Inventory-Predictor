@@ -38,4 +38,6 @@ public interface InventoryService {
     void deleteInventory(Long inventoryId);
 
     List<Inventory> getLowStockInventories(Integer threshold);
+
+    public void receiveStock(Long productId, Long warehouseId, Integer receivedQuantity, Integer damagedQuantity);
 }

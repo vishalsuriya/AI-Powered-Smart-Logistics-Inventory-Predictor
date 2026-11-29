@@ -2,6 +2,7 @@ package com.example.Vishalsuriya.ailogistics.model;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -47,10 +48,22 @@ public class PurchaseReceiptLine {
     private Product product;
 
     @Min(1)
+    @NotNull
     @Column(name = "quantity_received", nullable = false)
     private Integer quantityReceived;
 
+    @Min(0)
+    @NotNull
+    @Column(name = "quantity_damaged", nullable = false)
+    private Integer quantityDamaged = 0;
+
+    @NotNull
+    @Min(0)
+    @Column(name = "quantity_accepted", nullable = false)
+    private Integer quantityAccepted;
+
     @Positive
+    @NotNull
     @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
@@ -79,7 +92,6 @@ public class PurchaseReceiptLine {
         calculateLineTotal();
     }
     private void calculateLineTotal() {
-
         if(unitPrice != null && quantityReceived != null){
             lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantityReceived));
         }else{
@@ -88,13 +100,29 @@ public class PurchaseReceiptLine {
     }
 
     public void validateReceipt() {
-
-        if(quantityReceived <= 0){
-            throw new IllegalArgumentException("Quantity should be greater than zero.");
+        if (quantityReceived == null || quantityReceived <= 0) {
+            throw new IllegalArgumentException(
+                    "Received quantity should be greater than zero.");
         }
 
-        if(unitPrice.compareTo(BigDecimal.ZERO) <= 0){
-            throw new IllegalArgumentException("Unit price should be greater than zero.");
+        if (quantityDamaged == null || quantityDamaged < 0) {
+            throw new IllegalArgumentException(
+                    "Damaged quantity cannot be negative or null.");
         }
+
+        if (quantityDamaged > quantityReceived) {
+            throw new IllegalArgumentException(
+                    "Damaged quantity cannot exceed received quantity.");
+        }
+
+        if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Unit price should be greater than zero.");
+        }
+        }
+
+    public void calculateAcceptedQuantity() {
+        validateReceipt();
+        this.quantityAccepted = this.quantityReceived - this.quantityDamaged;
     }
 }

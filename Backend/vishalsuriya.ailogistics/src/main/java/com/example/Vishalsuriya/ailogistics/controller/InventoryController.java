@@ -2,7 +2,6 @@ package com.example.Vishalsuriya.ailogistics.controller;
 
 import com.example.Vishalsuriya.ailogistics.model.Inventory;
 import com.example.Vishalsuriya.ailogistics.service.InventoryService;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -52,25 +51,5 @@ public class InventoryController {
     public ResponseEntity<List<Inventory>> getLowStockInventories(@RequestParam final Integer threshold) {
 
         return ResponseEntity.ok(inventoryService.getLowStockInventories(threshold));
-    }
-
-    @PostMapping
-    public ResponseEntity<Void> addInventory(@RequestBody final Inventory inventory) {
-
-        inventoryService.addInventory(inventory);
-
-        return ResponseEntity.status(HttpStatus.CREATED).build();
-    }
-
-    @PutMapping("/{inventoryId}")
-    public ResponseEntity<Void> updateInventory(@PathVariable final Long inventoryId, @RequestBody final Inventory inventory) {
-        inventoryService.updateInventory(inventoryId, inventory);
-        return ResponseEntity.noContent().build();
-    }
-
-    @DeleteMapping("/{inventoryId}")
-    public ResponseEntity<Void> deleteInventory(@PathVariable final Long inventoryId) {
-        inventoryService.deleteInventory(inventoryId);
-        return ResponseEntity.noContent().build();
     }
 }

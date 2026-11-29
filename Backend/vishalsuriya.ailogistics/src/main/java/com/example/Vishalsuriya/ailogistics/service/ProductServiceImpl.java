@@ -105,7 +105,7 @@ public class ProductServiceImpl implements ProductService{
     @Override
     public List<ProductResponseDTO> getByCategory(final String category) {
         final List<ProductResponseDTO> productResponseDTOList = new ArrayList<>();
-        List<Product> products = productRepo.findByCategory(category);
+        final List<Product> products = productRepo.findByCategory(category);
         for (final Product product : products) {
             productResponseDTOList.add(mapToResponseDTO(product));
         }
@@ -115,7 +115,7 @@ public class ProductServiceImpl implements ProductService{
     @Override
     public List<ProductResponseDTO> getByBrand(final String brand) {
         final List<ProductResponseDTO> productResponseDTOList = new ArrayList<>();
-        List<Product> products = productRepo.findByBrand(brand);
+        final List<Product> products = productRepo.findByBrand(brand);
         for (final Product product : products) {
             productResponseDTOList.add(mapToResponseDTO(product));
         }
@@ -125,7 +125,7 @@ public class ProductServiceImpl implements ProductService{
     @Override
     public List<ProductResponseDTO> getByVendorIdAndStatus(final Long vendorId, final ProductStatus status) {
         final List<ProductResponseDTO> productResponseDTOList = new ArrayList<>();
-        List<Product> products = productRepo.findByVendorIdAndStatus(vendorId, status);
+        final List<Product> products = productRepo.findByVendorIdAndStatus(vendorId, status);
         for (final Product product : products) {
             productResponseDTOList.add(mapToResponseDTO(product));
         }
@@ -223,6 +223,12 @@ public class ProductServiceImpl implements ProductService{
     @Override
     public boolean existsByBarcode(final String barcode) {
         return productRepo.existsByBarcode(barcode);
+    }
+
+    @Override
+    public Product getProductEntityById(final Long productId) {
+        return productRepo.findById(productId)
+                .orElseThrow(() -> new EntityNotFoundException("Product not found with ID : " + productId));
     }
 
     private Product findProduct(final Long productId) {
