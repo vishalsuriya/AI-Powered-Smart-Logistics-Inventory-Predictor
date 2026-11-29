@@ -1,5 +1,6 @@
 package com.example.Vishalsuriya.ailogistics.service;
 
+import com.example.Vishalsuriya.ailogistics.dto.inventory.InventoryResponseDTO;
 import com.example.Vishalsuriya.ailogistics.model.Inventory;
 import com.example.Vishalsuriya.ailogistics.model.Product;
 import com.example.Vishalsuriya.ailogistics.model.Warehouse;
@@ -8,9 +9,10 @@ import com.example.Vishalsuriya.ailogistics.repository.ProductRepository;
 import com.example.Vishalsuriya.ailogistics.repository.WarehouseRepository;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
-import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -22,9 +24,13 @@ public class InventoryServiceImpl implements InventoryService {
     private final ProductService productService;
     private final WarehouseService warehouseService;
 
-    public InventoryServiceImpl(final InventoryRepository inventoryRepository,
-                                final ProductRepository productRepo,
-                                final WarehouseRepository warehouseRepo, final ProductService productService, final WarehouseService warehouseService) {
+    public InventoryServiceImpl(
+            final InventoryRepository inventoryRepository,
+            final ProductRepository productRepo,
+            final WarehouseRepository warehouseRepo,
+            final ProductService productService,
+            final WarehouseService warehouseService) {
+
         this.inventoryRepo = inventoryRepository;
         this.productRepo = productRepo;
         this.warehouseRepo = warehouseRepo;
@@ -32,32 +38,59 @@ public class InventoryServiceImpl implements InventoryService {
         this.warehouseService = warehouseService;
     }
 
-    @Override
-    public List<Inventory> getAllInventories() {
-        return inventoryRepo.findAll();
+    private InventoryResponseDTO mapToResponseDTO(final Inventory inventory) {
+        return new InventoryResponseDTO(
+                inventory.getId(),
+                inventory.getProduct().getId(),
+                inventory.getWarehouse().getId(),
+                inventory.getQuantityOnHand(),
+                inventory.getReservedStock(),
+                inventory.getDamagedStock(),
+                inventory.getAvailableStock(),
+                inventory.getMinimumThreshold(),
+                inventory.getReorderQuantity()
+        );
+    }
+
+    private List<InventoryResponseDTO> mapToResponseDTOList(final List<Inventory> inventoryList) {
+        final List<InventoryResponseDTO> inventoryResponseDTOList = new ArrayList<>();
+        for (final Inventory inventory : inventoryList) {
+            inventoryResponseDTOList.add(mapToResponseDTO(inventory));
+        }
+        return inventoryResponseDTOList;
     }
 
     @Override
-    public Inventory getInventoryById(final Long inventoryId) {
-        return inventoryRepo.findById(inventoryId)
+    public List<InventoryResponseDTO> getAllInventories() {
+        final List<Inventory> inventoryList = inventoryRepo.findAll();
+        return mapToResponseDTOList(inventoryList);
+    }
+
+    @Override
+    public InventoryResponseDTO getInventoryById(final Long inventoryId) {
+        final Inventory inventory = inventoryRepo.findById(inventoryId)
                 .orElseThrow(() -> new EntityNotFoundException("Inventory not found with ID: " + inventoryId));
+        return mapToResponseDTO(inventory);
     }
 
     @Override
-    public Inventory getInventoryByProductIdAndWarehouseId(final Long productId, final Long warehouseId) {
-        return inventoryRepo.findByProductIdAndWarehouseId(productId, warehouseId)
+    public InventoryResponseDTO getInventoryByProductIdAndWarehouseId(final Long productId, final Long warehouseId) {
+        final Inventory inventory = inventoryRepo.findByProductIdAndWarehouseId(productId, warehouseId)
                 .orElseThrow(() -> new EntityNotFoundException("Inventory not found with productID: "
                         + productId + " and warehouseID: " + warehouseId));
+        return mapToResponseDTO(inventory);
     }
 
     @Override
-    public List<Inventory> getByProductId(final Long productId) {
-        return inventoryRepo.findByProductId(productId);
+    public List<InventoryResponseDTO> getByProductId(final Long productId) {
+        final List<Inventory> inventoryList = inventoryRepo.findByProductId(productId);
+        return mapToResponseDTOList(inventoryList);
     }
 
     @Override
-    public List<Inventory> getByWarehouseId(final Long warehouseId) {
-        return inventoryRepo.findByWarehouseId(warehouseId);
+    public List<InventoryResponseDTO> getByWarehouseId(final Long warehouseId) {
+        final List<Inventory> inventoryList = inventoryRepo.findByWarehouseId(warehouseId);
+        return mapToResponseDTOList(inventoryList);
     }
 
     @Override
@@ -79,21 +112,17 @@ public class InventoryServiceImpl implements InventoryService {
         if (inventory.getWarehouse() == null || inventory.getWarehouse().getId() == null) {
             throw new IllegalArgumentException("Warehouse ID must be provided");
         }
-
         final Long productId = inventory.getProduct().getId();
         final Long warehouseId = inventory.getWarehouse().getId();
-
         validateForCreate(productId, warehouseId);
-
+        validateForUpdate(inventory);
         final Product product = productRepo.findById(productId)
                 .orElseThrow(() -> new EntityNotFoundException("Product not found with ID: " + productId));
 
         final Warehouse warehouse = warehouseRepo.findById(warehouseId)
                 .orElseThrow(() -> new EntityNotFoundException("Warehouse not found with ID: " + warehouseId));
-
         inventory.setProduct(product);
         inventory.setWarehouse(warehouse);
-
         inventoryRepo.save(inventory);
     }
 
@@ -112,13 +141,18 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional
     public void deleteInventory(final Long inventoryId) {
-        final Inventory inventory = getInventoryById(inventoryId);
+        final Inventory inventory = inventoryRepo.findById(inventoryId)
+                .orElseThrow(() -> new EntityNotFoundException("Inventory not found with ID: " + inventoryId));
         inventoryRepo.delete(inventory);
     }
 
     @Override
-    public List<Inventory> getLowStockInventories(final Integer threshold) {
-        return inventoryRepo.findByQuantityOnHandLessThanEqual(threshold);
+    public List<InventoryResponseDTO> getLowStockInventories(final Integer threshold) {
+        if (threshold == null || threshold < 0) {
+            throw new IllegalArgumentException("Low-stock threshold cannot be null or negative.");
+        }
+        final List<Inventory> inventoryList = inventoryRepo.findByQuantityOnHandLessThanEqual(threshold);
+        return mapToResponseDTOList(inventoryList);
     }
 
 
@@ -132,18 +166,28 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     private void validateForUpdate(final Inventory inventory) {
-        if (inventory.getMinimumThreshold() == null) {
-            throw new IllegalArgumentException("Minimum threshold is required");
+        if (inventory == null) {
+            throw new IllegalArgumentException("Inventory details are required");
         }
-
-        final int reserved = inventory.getReservedStock() == null ? 0 : inventory.getReservedStock();
-        final int damaged = inventory.getDamagedStock() == null ? 0 : inventory.getDamagedStock();
-        final int onHand = inventory.getQuantityOnHand() == null ? 0 : inventory.getQuantityOnHand();
-
-        if (reserved + damaged > onHand) {
-            throw new IllegalArgumentException(
-                    "Reserved stock plus damaged stock (" + (reserved + damaged) +
-                            ") cannot exceed quantity on hand (" + onHand + ")"
+        if (inventory.getQuantityOnHand() == null || inventory.getQuantityOnHand() < 0) {
+            throw new IllegalArgumentException("Quantity on hand cannot be null or negative");
+        }
+        if (inventory.getReservedStock() == null || inventory.getReservedStock() < 0) {
+            throw new IllegalArgumentException("Reserved stock cannot be null or negative");
+        }
+        if (inventory.getDamagedStock() == null || inventory.getDamagedStock() < 0) {
+            throw new IllegalArgumentException("Damaged stock cannot be null or negative");
+        }
+        if (inventory.getMinimumThreshold() == null || inventory.getMinimumThreshold() < 1) {
+            throw new IllegalArgumentException("Minimum threshold must be at least 1");
+        }
+        if (inventory.getReorderQuantity() == null || inventory.getReorderQuantity() < 0) {
+            throw new IllegalArgumentException("Reorder quantity cannot be null or negative");
+        }
+        final int unavailableStock = Math.addExact(inventory.getReservedStock(), inventory.getDamagedStock()
+        );
+        if (unavailableStock > inventory.getQuantityOnHand()) {
+            throw new IllegalArgumentException("Reserved stock plus damaged stock cannot exceed quantity on hand"
             );
         }
     }
@@ -157,6 +201,13 @@ public class InventoryServiceImpl implements InventoryService {
     @Transactional
     public void receiveStock(final Long productId, final Long warehouseId, final Integer receivedQuantity,
                              final Integer damagedQuantity) {
+        if (productId == null || productId <= 0) {
+            throw new IllegalArgumentException("Valid product ID is required.");
+        }
+
+        if (warehouseId == null || warehouseId <= 0) {
+            throw new IllegalArgumentException("Valid warehouse ID is required.");
+        }
         if (receivedQuantity == null || receivedQuantity <= 0) {
             throw new IllegalArgumentException("Received quantity should be greater than zero.");
         }
@@ -176,7 +227,6 @@ public class InventoryServiceImpl implements InventoryService {
                     newInventory.setMinimumThreshold(1);
                     return newInventory;
                 });
-
         final int updatedQuantityOnHand = Math.addExact(inventory.getQuantityOnHand(), receivedQuantity);
         final int updatedDamagedStock = Math.addExact(inventory.getDamagedStock(), damagedQuantity);
         inventory.setQuantityOnHand(updatedQuantityOnHand);

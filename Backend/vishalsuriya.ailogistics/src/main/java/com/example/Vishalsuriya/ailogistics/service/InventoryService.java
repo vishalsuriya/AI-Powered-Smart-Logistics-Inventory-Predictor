@@ -1,5 +1,6 @@
 package com.example.Vishalsuriya.ailogistics.service;
 
+import com.example.Vishalsuriya.ailogistics.dto.inventory.InventoryResponseDTO;
 import com.example.Vishalsuriya.ailogistics.model.Inventory;
 import com.example.Vishalsuriya.ailogistics.model.Product;
 import com.example.Vishalsuriya.ailogistics.model.Warehouse;
@@ -8,18 +9,18 @@ import java.util.List;
 
 public interface InventoryService {
 
-    List<Inventory> getAllInventories();
+    List<InventoryResponseDTO> getAllInventories();
 
-    Inventory getInventoryById(Long inventoryId);
+    InventoryResponseDTO getInventoryById(Long inventoryId);
 
-    Inventory getInventoryByProductIdAndWarehouseId(
+    InventoryResponseDTO getInventoryByProductIdAndWarehouseId(
             Long productId,
             Long warehouseId
     );
 
-    List<Inventory> getByProductId(Long productId);
+    List<InventoryResponseDTO> getByProductId(Long productId);
 
-    List<Inventory> getByWarehouseId(Long warehouseId);
+    List<InventoryResponseDTO> getByWarehouseId(Long warehouseId);
 
     boolean existsByProductAndWarehouse(
             Product product,
@@ -37,7 +38,7 @@ public interface InventoryService {
 
     void deleteInventory(Long inventoryId);
 
-    List<Inventory> getLowStockInventories(Integer threshold);
+    List<InventoryResponseDTO> getLowStockInventories(Integer threshold);
 
-    public void receiveStock(Long productId, Long warehouseId, Integer receivedQuantity, Integer damagedQuantity);
+    void receiveStock(Long productId, Long warehouseId, Integer receivedQuantity, Integer damagedQuantity);
 }
