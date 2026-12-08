@@ -1,5 +1,7 @@
 package com.example.Vishalsuriya.ailogistics.service;
 
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderHeader.PurchaseOrderHeaderRequestDTO;
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderHeader.PurchaseOrderHeaderResponseDTO;
 import com.example.Vishalsuriya.ailogistics.model.*;
 import com.example.Vishalsuriya.ailogistics.repository.PurchaseOrderHeaderRepository;
 import com.example.Vishalsuriya.ailogistics.repository.VendorRepository;
@@ -7,7 +9,11 @@ import com.example.Vishalsuriya.ailogistics.repository.WarehouseRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -26,88 +32,120 @@ public class PurchaseOrderHeaderServiceImpl implements PurchaseOrderHeaderServic
         this.warehouseRepo = warehouseRepository;
     }
 
-    @Override
-    public List<PurchaseOrderHeader> getAllPurchaseOrderHeaders() {
-        return purchaseOrderHeaderRepo.findAll();
+    private PurchaseOrderHeaderResponseDTO mapToResponseDTO(final PurchaseOrderHeader purchaseOrderHeader) {
+        return new PurchaseOrderHeaderResponseDTO(
+                purchaseOrderHeader.getId(),
+                purchaseOrderHeader.getTrxNumber(),
+                purchaseOrderHeader.getVendor().getId(),
+                purchaseOrderHeader.getWarehouse().getId(),
+                purchaseOrderHeader.getStatus(),
+                purchaseOrderHeader.getTotalAmount(),
+                purchaseOrderHeader.getRemarks(),
+                purchaseOrderHeader.getOrderDate(),
+                purchaseOrderHeader.getExpectedDeliveryDate()
+        );
     }
 
-    @Override
-    public PurchaseOrderHeader getPurchaseOrderHeaderById(final Long id) {
-        return purchaseOrderHeaderRepo.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Purchase order not found with ID: " + id));
-    }
-
-    @Override
-    public PurchaseOrderHeader getPurchaseOrderHeaderByTrxNumber(final String trxNumber) {
-        return purchaseOrderHeaderRepo.findByTrxNumber(trxNumber)
-                .orElseThrow(() -> new EntityNotFoundException("Purchase order not found by trxNumber: " + trxNumber));
-    }
-
-    @Override
-    public List<PurchaseOrderHeader> getPurchaseOrderHeadersByVendorId(final Long vendorId) {
-        return purchaseOrderHeaderRepo.findByVendorId(vendorId);
-    }
-
-    @Override
-    public List<PurchaseOrderHeader> getPurchaseOrderHeadersByWarehouseId(final Long warehouseId) {
-        return purchaseOrderHeaderRepo.findByWarehouseId(warehouseId);
-    }
-
-    @Override
-    public List<PurchaseOrderHeader> getPurchaseOrderHeadersByStatus(final PurchaseOrderStatus status) {
-        return purchaseOrderHeaderRepo.findByStatus(status);
-    }
-
-    @Override
-    public String generateTrxNumber() {
-        final long nextId = purchaseOrderHeaderRepo.count() + 1;
-        final int year = java.time.LocalDate.now().getYear();
-        return String.format("PO-%d-%03d", year, nextId);
-    }
-
-    @Override
-    public void addPurchaseOrderHeader(final PurchaseOrderHeader purchaseOrder) {
-        validateForCreate(purchaseOrder);
-        final Vendor vendor = vendorRepo.findById(purchaseOrder.getVendor().getId()).
-                orElseThrow(() -> new EntityNotFoundException("Vendor not found with ID." + purchaseOrder.getVendor().getId()));
-        final Warehouse warehouse = warehouseRepo.findById(purchaseOrder.getWarehouse().getId()).
-                orElseThrow(() -> new EntityNotFoundException("Warehouse not found with ID." + purchaseOrder.getWarehouse().getId()));
-        purchaseOrder.setVendor(vendor);
-        purchaseOrder.setWarehouse(warehouse);
-        final String trxNumber = generateTrxNumber();
-        purchaseOrder.setTrxNumber(trxNumber);
-        purchaseOrder.setStatus(PurchaseOrderStatus.DRAFT);
-        if (purchaseOrder.getPurchaseOrderLines() != null) {
-            for (final PurchaseOrderLine line : purchaseOrder.getPurchaseOrderLines()) {
-                line.setPurchaseOrderHeader(purchaseOrder);
-            }
+    private List<PurchaseOrderHeaderResponseDTO> mapToResponseDTOList(final List<PurchaseOrderHeader> purchaseOrderHeaderList) {
+        final List<PurchaseOrderHeaderResponseDTO> purchaseOrderHeaderResponseDTOList = new ArrayList<>();
+        for (final PurchaseOrderHeader purchaseOrderHeader : purchaseOrderHeaderList) {
+            purchaseOrderHeaderResponseDTOList.add(mapToResponseDTO(purchaseOrderHeader));
         }
-        purchaseOrderHeaderRepo.save(purchaseOrder);
+        return purchaseOrderHeaderResponseDTOList;
+    }
+    @Override
+    public List<PurchaseOrderHeaderResponseDTO> getAllPurchaseOrderHeaders() {
+        final List<PurchaseOrderHeader> purchaseOrderHeaderList = purchaseOrderHeaderRepo.findAll();
+        return mapToResponseDTOList(purchaseOrderHeaderList);
     }
 
     @Override
-    @Transactional
-    public void updatePurchaseOrderHeader(final Long id, final PurchaseOrderHeader purchaseOrder) {
-        final PurchaseOrderHeader existingPO = getPurchaseOrderHeaderById(id);
+    public PurchaseOrderHeaderResponseDTO getPurchaseOrderHeaderById(final Long id) {
+        final PurchaseOrderHeader poHeader = purchaseOrderHeaderRepo.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Purchase order not found with ID: " + id));
+        return mapToResponseDTO(poHeader);
+    }
+
+    @Override
+    public PurchaseOrderHeaderResponseDTO getPurchaseOrderHeaderByTrxNumber(final String trxNumber) {
+        final PurchaseOrderHeader poHeader = purchaseOrderHeaderRepo.findByTrxNumber(trxNumber)
+                .orElseThrow(() -> new EntityNotFoundException("Purchase order not found by trxNumber: " + trxNumber));
+        return mapToResponseDTO(poHeader);
+    }
+
+    @Override
+    public List<PurchaseOrderHeaderResponseDTO> getPurchaseOrderHeadersByVendorId(final Long vendorId) {
+        final List<PurchaseOrderHeader> poHeaderList = purchaseOrderHeaderRepo.findByVendorId(vendorId);
+        return mapToResponseDTOList(poHeaderList);
+    }
+
+    @Override
+    public List<PurchaseOrderHeaderResponseDTO> getPurchaseOrderHeadersByWarehouseId(final Long warehouseId) {
+        final List<PurchaseOrderHeader> poHeaderList = purchaseOrderHeaderRepo.findByWarehouseId(warehouseId);
+        return mapToResponseDTOList(poHeaderList);
+    }
+
+    @Override
+    public List<PurchaseOrderHeaderResponseDTO> getPurchaseOrderHeadersByStatus(final PurchaseOrderStatus status) {
+        final List<PurchaseOrderHeader> poHeaderList = purchaseOrderHeaderRepo.findByStatus(status);
+        return mapToResponseDTOList(poHeaderList);
+    }
+
+    @Override
+    public void addPurchaseOrderHeader(final PurchaseOrderHeaderRequestDTO purchaseOrderHeaderRequestDTO) {
+        validateForCreate(purchaseOrderHeaderRequestDTO);
+        final Vendor vendor = vendorRepo.findById(purchaseOrderHeaderRequestDTO.getVendorId()).
+                orElseThrow(() -> new EntityNotFoundException("Vendor not found with ID." + purchaseOrderHeaderRequestDTO.getVendorId()));
+        final Warehouse warehouse = warehouseRepo.findById(purchaseOrderHeaderRequestDTO.getWarehouseId()).
+                orElseThrow(() -> new EntityNotFoundException("Warehouse not found with ID." + purchaseOrderHeaderRequestDTO.getWarehouseId()));
+        final LocalDate effectiveOrderDate = purchaseOrderHeaderRequestDTO.getOrderDate() != null
+                ? purchaseOrderHeaderRequestDTO.getOrderDate()
+                : LocalDate.now();
+        validateEffectiveDates(effectiveOrderDate, purchaseOrderHeaderRequestDTO.getExpectedDeliveryDate());
+        final PurchaseOrderHeader purchaseOrderHeader = new PurchaseOrderHeader();
+        purchaseOrderHeader.setVendor(vendor);
+        purchaseOrderHeader.setWarehouse(warehouse);
+        purchaseOrderHeader.setTrxNumber("TEMP-" + UUID.randomUUID());
+        purchaseOrderHeader.setStatus(PurchaseOrderStatus.DRAFT);
+        purchaseOrderHeader.setOrderDate(effectiveOrderDate);
+        purchaseOrderHeader.setExpectedDeliveryDate(purchaseOrderHeaderRequestDTO.getExpectedDeliveryDate());
+        purchaseOrderHeader.setRemarks(purchaseOrderHeaderRequestDTO.getRemarks());
+        final PurchaseOrderHeader existingPoHeader = purchaseOrderHeaderRepo.save(purchaseOrderHeader);
+        final int year = java.time.LocalDate.now().getYear();
+        final String trxNumber = String.format("PO-%d-%03d", year, existingPoHeader.getId());
+        existingPoHeader.setTrxNumber(trxNumber);
+        purchaseOrderHeaderRepo.save(existingPoHeader);
+    }
+
+    @Override
+    public void updatePurchaseOrderHeader(final Long id, final PurchaseOrderHeaderRequestDTO purchaseOrderHeaderRequestDTO) {
+        final PurchaseOrderHeader existingPO = findPoHeaderById(id);
         if (existingPO.getStatus() != PurchaseOrderStatus.DRAFT) {
             throw new IllegalStateException("Only purchase orders in DRAFT status can be updated.");
         }
-        final Vendor vendor = vendorRepo.findById(purchaseOrder.getVendor().getId()).
-                orElseThrow(() -> new EntityNotFoundException("Vendor not found with ID." + purchaseOrder.getVendor().getId()));
-        final Warehouse warehouse = warehouseRepo.findById(purchaseOrder.getWarehouse().getId()).
-                orElseThrow(() -> new EntityNotFoundException("Warehouse not found with ID." + purchaseOrder.getWarehouse().getId()));
-        validateForUpdate(purchaseOrder);
+        validateForeignKeys(purchaseOrderHeaderRequestDTO);
+        final LocalDate effectiveOrderDate = purchaseOrderHeaderRequestDTO.getOrderDate() != null
+                ? purchaseOrderHeaderRequestDTO.getOrderDate()
+                : existingPO.getOrderDate();
+        final LocalDate effectiveDeliveryDate = purchaseOrderHeaderRequestDTO.getExpectedDeliveryDate() != null
+                ? purchaseOrderHeaderRequestDTO.getExpectedDeliveryDate()
+                : existingPO.getExpectedDeliveryDate();
+        validateEffectiveDates(effectiveOrderDate, effectiveDeliveryDate);
+        final Vendor vendor = vendorRepo.findById(purchaseOrderHeaderRequestDTO.getVendorId()).
+                orElseThrow(() -> new EntityNotFoundException("Vendor not found."));
+        final Warehouse warehouse = warehouseRepo.findById(purchaseOrderHeaderRequestDTO.getWarehouseId())
+                .orElseThrow(() -> new EntityNotFoundException("Warehouse not found."));
         existingPO.setVendor(vendor);
         existingPO.setWarehouse(warehouse);
-        existingPO.setOrderDate(purchaseOrder.getOrderDate());
-        existingPO.setExpectedDeliveryDate(purchaseOrder.getExpectedDeliveryDate());
-        existingPO.setRemarks(purchaseOrder.getRemarks());
+        existingPO.setOrderDate(effectiveOrderDate);
+        existingPO.setExpectedDeliveryDate(effectiveDeliveryDate);
+        existingPO.setRemarks(purchaseOrderHeaderRequestDTO.getRemarks());
     }
 
     @Override
     @Transactional
     public void approvePurchaseOrder(final Long id) {
-        final PurchaseOrderHeader existingPO = getPurchaseOrderHeaderById(id);
+        final PurchaseOrderHeader existingPO = findPoHeaderById(id);
         if (existingPO.getStatus() != PurchaseOrderStatus.DRAFT) {
             throw new IllegalStateException("Only purchase orders in DRAFT status can be approved.");
         }
@@ -120,7 +158,7 @@ public class PurchaseOrderHeaderServiceImpl implements PurchaseOrderHeaderServic
     @Override
     @Transactional
     public void cancelPurchaseOrder(final Long id) {
-        final PurchaseOrderHeader existingPO = getPurchaseOrderHeaderById(id);
+        final PurchaseOrderHeader existingPO = findPoHeaderById(id);
         if (existingPO.getStatus() == PurchaseOrderStatus.RECEIVED ||
                 existingPO.getStatus() == PurchaseOrderStatus.PARTIALLY_RECEIVED) {
             throw new IllegalStateException("Cannot cancel a purchase order that has already been partially or fully received.");
@@ -133,7 +171,7 @@ public class PurchaseOrderHeaderServiceImpl implements PurchaseOrderHeaderServic
 
     @Override
     public void deletePurchaseOrderHeader(final Long id) {
-        final PurchaseOrderHeader existingPO = getPurchaseOrderHeaderById(id);
+        final PurchaseOrderHeader existingPO = findPoHeaderById(id);
         if (existingPO.getStatus() != PurchaseOrderStatus.DRAFT) {
             throw new IllegalStateException("Only purchase orders in DRAFT status can be deleted.");
         }
@@ -142,7 +180,7 @@ public class PurchaseOrderHeaderServiceImpl implements PurchaseOrderHeaderServic
 
     @Override
     public void updatePurchaseOrderReceivingStatus(final Long purchaseOrderId) {
-        final PurchaseOrderHeader pHeader = getPurchaseOrderHeaderById(purchaseOrderId);
+        final PurchaseOrderHeader pHeader = findPoHeaderById(purchaseOrderId);
         if (pHeader.getPurchaseOrderLines() == null || pHeader.getPurchaseOrderLines().isEmpty()) {
             return;
         }
@@ -169,37 +207,32 @@ public class PurchaseOrderHeaderServiceImpl implements PurchaseOrderHeaderServic
         }
     }
 
-    private void validateForCreate(final PurchaseOrderHeader purchaseOrder) {
-        validateForeignKeys(purchaseOrder);
-        validateDates(purchaseOrder);
+    private void validateForCreate(final PurchaseOrderHeaderRequestDTO purchaseOrderHeaderRequestDTO) {
+        validateForeignKeys(purchaseOrderHeaderRequestDTO);
     }
 
-    private void validateForUpdate(final PurchaseOrderHeader purchaseOrder) {
-        validateForeignKeys(purchaseOrder);
-        validateDates(purchaseOrder);
-    }
-
-    private void validateForeignKeys(final PurchaseOrderHeader purchaseOrder) {
-        System.out.println("Vendor ID received: "
-                + purchaseOrder.getVendor().getId());
-
-        System.out.println("Vendor exists: "
-                + vendorRepo.existsById(purchaseOrder.getVendor().getId()));
-        if (purchaseOrder.getVendor() == null || purchaseOrder.getVendor().getId() == null ||
-                !vendorRepo.existsById(purchaseOrder.getVendor().getId())) {
+    private void validateForeignKeys(final PurchaseOrderHeaderRequestDTO purchaseOrderHeaderRequestDTO) {
+        if (purchaseOrderHeaderRequestDTO.getVendorId() == null ||
+                !vendorRepo.existsById(purchaseOrderHeaderRequestDTO.getVendorId())) {
             throw new IllegalArgumentException("Vendor does not exist with the provided ID.");
         }
-        if (purchaseOrder.getWarehouse() == null || purchaseOrder.getWarehouse().getId() == null ||
-                !warehouseRepo.existsById(purchaseOrder.getWarehouse().getId())) {
+        if (purchaseOrderHeaderRequestDTO.getWarehouseId() == null ||
+                !warehouseRepo.existsById(purchaseOrderHeaderRequestDTO.getWarehouseId())) {
             throw new IllegalArgumentException("Warehouse does not exist with the provided ID.");
         }
     }
 
-    private void validateDates(final PurchaseOrderHeader purchaseOrder) {
-        if (purchaseOrder.getExpectedDeliveryDate() != null && purchaseOrder.getOrderDate() != null) {
-            if (purchaseOrder.getExpectedDeliveryDate().isBefore(purchaseOrder.getOrderDate())) {
-                throw new IllegalArgumentException("Expected delivery date cannot be before order date.");
-            }
+    private PurchaseOrderHeader findPoHeaderById(final Long id) {
+        return purchaseOrderHeaderRepo.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Purchase order not found with ID: " + id));
+    }
+
+    private void validateEffectiveDates(final LocalDate orderDate, final LocalDate expectedDeliveryDate) {
+        if (orderDate == null) {
+            throw new IllegalArgumentException("Order date is required.");
+        }
+        if (expectedDeliveryDate != null && expectedDeliveryDate.isBefore(orderDate)) {
+            throw new IllegalArgumentException("Expected delivery date cannot be before order date.");
         }
     }
 }

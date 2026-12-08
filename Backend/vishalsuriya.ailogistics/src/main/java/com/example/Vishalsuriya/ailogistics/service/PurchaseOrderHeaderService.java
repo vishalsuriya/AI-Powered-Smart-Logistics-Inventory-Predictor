@@ -1,34 +1,30 @@
 package com.example.Vishalsuriya.ailogistics.service;
 
-import com.example.Vishalsuriya.ailogistics.model.PurchaseOrderHeader;
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderHeader.PurchaseOrderHeaderRequestDTO;
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderHeader.PurchaseOrderHeaderResponseDTO;
 import com.example.Vishalsuriya.ailogistics.model.PurchaseOrderStatus;
 
 import java.util.List;
 
 public interface PurchaseOrderHeaderService {
 
-    List<PurchaseOrderHeader> getAllPurchaseOrderHeaders();
+    List<PurchaseOrderHeaderResponseDTO> getAllPurchaseOrderHeaders();
 
-    PurchaseOrderHeader getPurchaseOrderHeaderById(Long id);
+    PurchaseOrderHeaderResponseDTO getPurchaseOrderHeaderById(Long id);
 
-    PurchaseOrderHeader getPurchaseOrderHeaderByTrxNumber(String trxNumber);
+    PurchaseOrderHeaderResponseDTO getPurchaseOrderHeaderByTrxNumber(String trxNumber);
 
-    List<PurchaseOrderHeader> getPurchaseOrderHeadersByVendorId(Long vendorId);
+    List<PurchaseOrderHeaderResponseDTO> getPurchaseOrderHeadersByVendorId(Long vendorId);
 
-    List<PurchaseOrderHeader> getPurchaseOrderHeadersByWarehouseId(Long warehouseId);
+    List<PurchaseOrderHeaderResponseDTO> getPurchaseOrderHeadersByWarehouseId(Long warehouseId);
 
-    List<PurchaseOrderHeader> getPurchaseOrderHeadersByStatus(
+    List<PurchaseOrderHeaderResponseDTO> getPurchaseOrderHeadersByStatus(
             PurchaseOrderStatus status
     );
 
-    String generateTrxNumber();
+    void addPurchaseOrderHeader(PurchaseOrderHeaderRequestDTO purchaseOrderHeaderRequestDTO);
 
-    void addPurchaseOrderHeader(PurchaseOrderHeader purchaseOrder);
-
-    void updatePurchaseOrderHeader(
-            Long id,
-            PurchaseOrderHeader purchaseOrder
-    );
+    void updatePurchaseOrderHeader(Long id, PurchaseOrderHeaderRequestDTO purchaseOrderHeaderRequestDTO);
 
     void approvePurchaseOrder(Long id);
 
