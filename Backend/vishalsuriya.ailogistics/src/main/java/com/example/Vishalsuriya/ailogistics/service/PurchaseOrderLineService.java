@@ -1,39 +1,38 @@
 package com.example.Vishalsuriya.ailogistics.service;
 
-import com.example.Vishalsuriya.ailogistics.model.PurchaseOrderLine;
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderLine.PurchaseOrderLineRequestDTO;
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderLine.PurchaseOrderLineResponseDTO;
 
 import java.util.List;
 
 public interface PurchaseOrderLineService {
 
-    public List<PurchaseOrderLine> getAllPurchaseOrderLines();
+    List<PurchaseOrderLineResponseDTO> getAllPurchaseOrderLines();
 
-    public PurchaseOrderLine getPurchaseOrderLineById(Long id);
+    PurchaseOrderLineResponseDTO getPurchaseOrderLineById(Long id);
 
-    public PurchaseOrderLine getByPurchaseOrderHeaderIdAndProductId(
+    PurchaseOrderLineResponseDTO getByPurchaseOrderHeaderIdAndProductId(
             Long purchaseOrderHeaderId,
             Long productId
     );
 
-    public List<PurchaseOrderLine> getByProductId(Long productId);
+    List<PurchaseOrderLineResponseDTO> getByProductId(Long productId);
 
-    public List<PurchaseOrderLine> getByPurchaseOrderHeaderId(
+    List<PurchaseOrderLineResponseDTO> getByPurchaseOrderHeaderId(
             Long purchaseOrderHeaderId
     );
 
-    public void addPurchaseOrderLine(PurchaseOrderLine purchaseOrderLine);
+    void addPurchaseOrderLine(PurchaseOrderLineRequestDTO purchaseOrderLineRequestDTO);
 
-    public void updatePurchaseOrderLine(
+    void updatePurchaseOrderLine(
             Long id,
-            PurchaseOrderLine purchaseOrderLine
+            PurchaseOrderLineRequestDTO purchaseOrderLineRequestDTO
     );
 
-    public void deletePurchaseOrderLine(Long id);
+    void deletePurchaseOrderLine(Long id);
 
-    public boolean existsByPurchaseOrderHeaderIdAndProductId(
+    boolean existsByPurchaseOrderHeaderIdAndProductId(
             Long purchaseOrderHeaderId,
             Long productId
     );
-
-    ;
 }

@@ -1,6 +1,7 @@
 package com.example.Vishalsuriya.ailogistics.controller;
 
-import com.example.Vishalsuriya.ailogistics.model.PurchaseOrderLine;
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderLine.PurchaseOrderLineRequestDTO;
+import com.example.Vishalsuriya.ailogistics.dto.purchaseOrderLine.PurchaseOrderLineResponseDTO;
 import com.example.Vishalsuriya.ailogistics.service.PurchaseOrderLineService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -22,100 +23,57 @@ public class PurchaseOrderLineController {
     }
 
     @GetMapping
-    public ResponseEntity<List<PurchaseOrderLine>> getAllPurchaseOrderLines() {
-
-        return ResponseEntity.ok(
-                purchaseOrderLineService.getAllPurchaseOrderLines()
-        );
+    public ResponseEntity<List<PurchaseOrderLineResponseDTO>> getAllPurchaseOrderLines() {
+        return ResponseEntity.ok(purchaseOrderLineService.getAllPurchaseOrderLines());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<PurchaseOrderLine> getPurchaseOrderLineById(
-            @PathVariable final Long id) {
-
-        return ResponseEntity.ok(
-                purchaseOrderLineService.getPurchaseOrderLineById(id)
-        );
+    public ResponseEntity<PurchaseOrderLineResponseDTO> getPurchaseOrderLineById(@PathVariable final Long id) {
+        return ResponseEntity.ok(purchaseOrderLineService.getPurchaseOrderLineById(id));
     }
 
     @GetMapping("/header/{purchaseOrderHeaderId}/product/{productId}")
-    public ResponseEntity<PurchaseOrderLine>
-    getByPurchaseOrderHeaderIdAndProductId(
+    public ResponseEntity<PurchaseOrderLineResponseDTO> getByPurchaseOrderHeaderIdAndProductId(
             @PathVariable final Long purchaseOrderHeaderId,
             @PathVariable final Long productId) {
-
-        return ResponseEntity.ok(
-                purchaseOrderLineService
-                        .getByPurchaseOrderHeaderIdAndProductId(
-                                purchaseOrderHeaderId,
-                                productId
-                        )
-        );
+        return ResponseEntity.ok(purchaseOrderLineService.getByPurchaseOrderHeaderIdAndProductId
+                (purchaseOrderHeaderId, productId));
     }
 
     @GetMapping("/product/{productId}")
-    public ResponseEntity<List<PurchaseOrderLine>> getByProductId(
-            @PathVariable final Long productId) {
-
-        return ResponseEntity.ok(
-                purchaseOrderLineService.getByProductId(productId)
-        );
+    public ResponseEntity<List<PurchaseOrderLineResponseDTO>> getByProductId(@PathVariable final Long productId) {
+        return ResponseEntity.ok(purchaseOrderLineService.getByProductId(productId));
     }
 
     @GetMapping("/header/{purchaseOrderHeaderId}")
-    public ResponseEntity<List<PurchaseOrderLine>>
-    getByPurchaseOrderHeaderId(
+    public ResponseEntity<List<PurchaseOrderLineResponseDTO>> getByPurchaseOrderHeaderId(
             @PathVariable final Long purchaseOrderHeaderId) {
-
-        return ResponseEntity.ok(
-                purchaseOrderLineService
-                        .getByPurchaseOrderHeaderId(purchaseOrderHeaderId)
-        );
+        return ResponseEntity.ok(purchaseOrderLineService.getByPurchaseOrderHeaderId(purchaseOrderHeaderId));
     }
 
     @GetMapping("/exists/header/{purchaseOrderHeaderId}/product/{productId}")
-    public ResponseEntity<Boolean>
-    existsByPurchaseOrderHeaderIdAndProductId(
-            @PathVariable final Long purchaseOrderHeaderId,
-            @PathVariable final Long productId) {
-
-        return ResponseEntity.ok(
-                purchaseOrderLineService
-                        .existsByPurchaseOrderHeaderIdAndProductId(
-                                purchaseOrderHeaderId,
-                                productId
-                        )
-        );
+    public ResponseEntity<Boolean> existsByPurchaseOrderHeaderIdAndProductId(
+            @PathVariable final Long purchaseOrderHeaderId, @PathVariable final Long productId) {
+        return ResponseEntity.ok(purchaseOrderLineService.existsByPurchaseOrderHeaderIdAndProductId(
+                purchaseOrderHeaderId, productId));
     }
 
     @PostMapping
-    public ResponseEntity<Void> addPurchaseOrderLine(
-            @Valid @RequestBody final PurchaseOrderLine purchaseOrderLine) {
-
-        purchaseOrderLineService.addPurchaseOrderLine(purchaseOrderLine);
-
+    public ResponseEntity<Void> addPurchaseOrderLine(@Valid @RequestBody final PurchaseOrderLineRequestDTO purchaseOrderLineRequestDTO) {
+        purchaseOrderLineService.addPurchaseOrderLine(purchaseOrderLineRequestDTO);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Void> updatePurchaseOrderLine(
-            @PathVariable final Long id,
-            @Valid @RequestBody final PurchaseOrderLine purchaseOrderLine) {
-
-        purchaseOrderLineService.updatePurchaseOrderLine(
-                id,
-                purchaseOrderLine
-        );
-
+    public ResponseEntity<Void> updatePurchaseOrderLine(@PathVariable final Long id,
+                                                        @Valid @RequestBody final PurchaseOrderLineRequestDTO purchaseOrderLineRequestDTO) {
+        purchaseOrderLineService.updatePurchaseOrderLine(id, purchaseOrderLineRequestDTO);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deletePurchaseOrderLine(
-            @PathVariable final Long id) {
-
+    public ResponseEntity<Void> deletePurchaseOrderLine(@PathVariable final Long id) {
         purchaseOrderLineService.deletePurchaseOrderLine(id);
-
         return ResponseEntity.noContent().build();
     }
 
